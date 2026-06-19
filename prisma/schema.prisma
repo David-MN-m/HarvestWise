@@ -1,0 +1,541 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  OWNER
+  MANAGER
+  STAFF
+  VET
+  AGRONOMIST
+}
+
+enum FarmType {
+  CROP
+  LIVESTOCK
+  MIXED
+}
+
+enum PlotPurpose {
+  CROP
+  LIVESTOCK
+  GREENHOUSE
+  MIXED
+  STORAGE
+  OTHER
+}
+
+enum CropStage {
+  PLANNED
+  GERMINATION
+  VEGETATIVE
+  FLOWERING
+  FRUITING
+  HARVESTED
+}
+
+enum ActivityType {
+  IRRIGATION
+  FERTILIZATION
+  PEST_CONTROL
+  DISEASE_TREATMENT
+  WEEDING
+  OTHER
+}
+
+enum HealthEventType {
+  ILLNESS
+  TREATMENT
+  VACCINATION
+  CHECKUP
+  INJURY
+}
+
+enum SensorType {
+  SOIL_MOISTURE
+  TEMPERATURE
+  HUMIDITY
+  LIGHT
+  CO2
+  RAINFALL
+  WIND_SPEED
+  ACTIVITY
+  MILK_YIELD
+  EGG_COUNT
+  GPS
+  OTHER
+}
+
+enum WeatherAlertLevel {
+  NONE
+  WATCH
+  WARNING
+  SEVERE
+}
+
+enum IrrigationMode {
+  MANUAL
+  AUTOMATED
+  RECOMMENDED
+}
+
+enum RecommendationType {
+  CROP
+  IRRIGATION
+  LIVESTOCK
+  GREENHOUSE
+  RISK
+}
+
+enum TransactionType {
+  EXPENSE
+  REVENUE
+}
+
+enum SaleProductType {
+  CROP
+  LIVESTOCK
+  LIVESTOCK_PRODUCT
+  OTHER
+}
+
+enum NotificationType {
+  WEATHER
+  CROP
+  LIVESTOCK
+  GREENHOUSE
+  IRRIGATION
+  SYSTEM
+  FINANCE
+  MARKET
+  IOT
+}
+
+enum NotificationSeverity {
+  INFO
+  WARNING
+  CRITICAL
+}
+
+model User {
+  id                String           @id @default(uuid())
+  email             String           @unique
+  passwordHash      String
+  fullName          String
+  globalRole        Role             @default(OWNER)
+  phoneNumber       String?
+  smsAlertsEnabled  Boolean          @default(false)
+  farms             Farm[]           @relation("FarmOwner")
+  memberships       FarmMembership[]
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+}
+
+model Farm {
+  id                    String                 @id @default(uuid())
+  name                  String
+  locationName          String?
+  latitude              Float
+  longitude             Float
+  sizeHectares          Float?
+  farmType              FarmType
+  ownerId               String
+  owner                 User                   @relation("FarmOwner", fields: [ownerId], references: [id])
+  memberships           FarmMembership[]
+  plots                 Plot[]
+  crops                 Crop[]
+  animals               Animal[]
+  feedLogs              FeedLog[]
+  greenhouses           Greenhouse[]
+  sensors               Sensor[]
+  weatherSnapshots      WeatherSnapshot[]
+  irrigationSchedules   IrrigationSchedule[]
+  irrigationEvents      IrrigationEvent[]
+  aiInsights            AiInsight[]
+  financialTransactions FinancialTransaction[]
+  marketPrices          MarketPrice[]
+  sales                 Sale[]
+  analyticsSnapshots    AnalyticsSnapshot[]
+  notifications         Notification[]
+  createdAt             DateTime               @default(now())
+  updatedAt             DateTime               @updatedAt
+
+  @@index([ownerId])
+  @@unique([ownerId, name])
+}
+
+model FarmMembership {
+  id        String   @id @default(uuid())
+  farmId    String
+  userId    String
+  role      Role
+  farm      Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt DateTime @default(now())
+
+  @@unique([farmId, userId])
+  @@index([userId])
+}
+
+model Plot {
+  id                 String               @id @default(uuid())
+  farmId             String
+  name               String
+  purpose            PlotPurpose
+  boundaryGeoJson    String?
+  areaHectares       Float?
+  farm               Farm                 @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  crops              Crop[]
+  animals            Animal[]
+  greenhouses        Greenhouse[]
+  sensors            Sensor[]
+  irrigationSchedules IrrigationSchedule[]
+  irrigationEvents   IrrigationEvent[]
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+
+  @@index([farmId])
+}
+
+model Crop {
+  id                  String         @id @default(uuid())
+  farmId              String
+  plotId              String?
+  name                String
+  variety             String?
+  plantingDate        DateTime
+  expectedHarvestDate DateTime?
+  stage               CropStage      @default(PLANNED)
+  expectedYieldKg     Float?
+  actualYieldKg       Float?
+  notes               String?
+  farm                Farm           @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  plot                Plot?          @relation(fields: [plotId], references: [id], onDelete: SetNull)
+  activities          CropActivity[]
+  issues              CropIssue[]
+  createdAt           DateTime       @default(now())
+  updatedAt           DateTime       @updatedAt
+
+  @@index([farmId, stage])
+  @@index([plotId])
+}
+
+model CropActivity {
+  id          String       @id @default(uuid())
+  cropId       String
+  activityType ActivityType
+  description  String?
+  quantity     Float?
+  unit         String?
+  performedAt  DateTime
+  crop         Crop         @relation(fields: [cropId], references: [id], onDelete: Cascade)
+  createdAt    DateTime     @default(now())
+
+  @@index([cropId, performedAt])
+}
+
+model CropIssue {
+  id                String   @id @default(uuid())
+  cropId            String
+  imageUrl          String?
+  symptoms          String
+  diagnosis         String?
+  recommendedAction String?
+  status            String   @default("OPEN")
+  reportedAt        DateTime @default(now())
+  resolvedAt        DateTime?
+  crop              Crop     @relation(fields: [cropId], references: [id], onDelete: Cascade)
+
+  @@index([cropId, status])
+}
+
+model Animal {
+  id                 String             @id @default(uuid())
+  farmId             String
+  plotId             String?
+  tagId              String             @unique
+  species            String
+  breed              String?
+  gender             String?
+  birthDate          DateTime?
+  weightKg           Float?
+  status             String             @default("ACTIVE")
+  farm               Farm               @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  plot               Plot?              @relation(fields: [plotId], references: [id], onDelete: SetNull)
+  feedLogs           FeedLog[]
+  healthRecords      HealthRecord[]
+  productionRecords  ProductionRecord[]
+  breedingRecords    BreedingRecord[]   @relation("PrimaryAnimalBreeding")
+  mateBreedingRecords BreedingRecord[]  @relation("MateAnimalBreeding")
+  sensors            Sensor[]
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+
+  @@index([farmId, species])
+  @@index([plotId])
+}
+
+model FeedLog {
+  id         String   @id @default(uuid())
+  farmId     String
+  animalId   String?
+  groupName  String?
+  feedType   String
+  quantityKg Float
+  costAmount Float?
+  loggedAt   DateTime
+  farm       Farm     @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  animal     Animal?  @relation(fields: [animalId], references: [id], onDelete: SetNull)
+  createdAt  DateTime @default(now())
+
+  @@index([farmId, loggedAt])
+  @@index([animalId])
+}
+
+model HealthRecord {
+  id          String          @id @default(uuid())
+  animalId    String
+  type        HealthEventType
+  diagnosis   String?
+  treatment   String?
+  vetName     String?
+  eventDate   DateTime
+  nextDueDate DateTime?
+  notes       String?
+  animal      Animal          @relation(fields: [animalId], references: [id], onDelete: Cascade)
+
+  @@index([animalId, eventDate])
+}
+
+model ProductionRecord {
+  id         String   @id @default(uuid())
+  animalId   String
+  metric     String
+  quantity   Float
+  unit       String
+  recordedAt DateTime
+  animal     Animal   @relation(fields: [animalId], references: [id], onDelete: Cascade)
+
+  @@index([animalId, recordedAt])
+}
+
+model BreedingRecord {
+  id                String   @id @default(uuid())
+  animalId          String
+  mateAnimalId      String?
+  cycleStartDate    DateTime?
+  matingDate        DateTime?
+  expectedBirthDate DateTime?
+  actualBirthDate   DateTime?
+  notes             String?
+  animal            Animal   @relation("PrimaryAnimalBreeding", fields: [animalId], references: [id], onDelete: Cascade)
+  mateAnimal        Animal?  @relation("MateAnimalBreeding", fields: [mateAnimalId], references: [id], onDelete: SetNull)
+
+  @@index([animalId, matingDate])
+  @@index([mateAnimalId])
+}
+
+model Greenhouse {
+  id            String               @id @default(uuid())
+  farmId        String
+  plotId        String?
+  name          String
+  sizeSqm       Float?
+  cropType      String?
+  setupDetails  String?
+  farm          Farm                 @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  plot          Plot?                @relation(fields: [plotId], references: [id], onDelete: SetNull)
+  sensors       Sensor[]
+  schedules     IrrigationSchedule[]
+  events        IrrigationEvent[]
+  createdAt     DateTime             @default(now())
+  updatedAt     DateTime             @updatedAt
+
+  @@index([farmId])
+}
+
+model Sensor {
+  id              String        @id @default(uuid())
+  farmId          String
+  plotId          String?
+  greenhouseId    String?
+  animalId        String?
+  sensorType      SensorType
+  name            String
+  deviceIdentifier String       @unique
+  unit            String?
+  isActive        Boolean       @default(true)
+  farm            Farm          @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  plot            Plot?         @relation(fields: [plotId], references: [id], onDelete: SetNull)
+  greenhouse      Greenhouse?   @relation(fields: [greenhouseId], references: [id], onDelete: SetNull)
+  animal          Animal?       @relation(fields: [animalId], references: [id], onDelete: SetNull)
+  readings        SensorReading[]
+  createdAt       DateTime      @default(now())
+  updatedAt       DateTime      @updatedAt
+
+  @@index([farmId, sensorType])
+  @@index([plotId])
+  @@index([greenhouseId])
+  @@index([animalId])
+}
+
+model SensorReading {
+  id         String   @id @default(uuid())
+  sensorId   String
+  value      Float
+  recordedAt DateTime
+  metaJson   String?
+  sensor     Sensor   @relation(fields: [sensorId], references: [id], onDelete: Cascade)
+
+  @@index([sensorId, recordedAt])
+}
+
+model WeatherSnapshot {
+  id              String            @id @default(uuid())
+  farmId          String
+  source          String?
+  observedAt      DateTime
+  temperatureC    Float?
+  humidityPercent Float?
+  rainfallMm      Float?
+  windKph         Float?
+  forecastHours   Int?
+  alertLevel      WeatherAlertLevel @default(NONE)
+  notes           String?
+  farm            Farm              @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@index([farmId, observedAt])
+}
+
+model IrrigationSchedule {
+  id                String         @id @default(uuid())
+  farmId            String
+  plotId            String?
+  greenhouseId      String?
+  mode              IrrigationMode
+  startTime         String?
+  durationMinutes   Int?
+  daysOfWeek        String?
+  targetMoisture    Float?
+  recommendedBySystem Boolean      @default(false)
+  isActive          Boolean        @default(true)
+  farm              Farm           @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  plot              Plot?          @relation(fields: [plotId], references: [id], onDelete: SetNull)
+  greenhouse        Greenhouse?    @relation(fields: [greenhouseId], references: [id], onDelete: SetNull)
+  events            IrrigationEvent[]
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+
+  @@index([farmId, isActive])
+}
+
+model IrrigationEvent {
+  id             String             @id @default(uuid())
+  farmId         String
+  scheduleId     String?
+  plotId         String?
+  greenhouseId   String?
+  triggeredBy    String
+  waterUsedLiters Float?
+  automated      Boolean            @default(false)
+  triggeredAt    DateTime           @default(now())
+  farm           Farm               @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  schedule       IrrigationSchedule? @relation(fields: [scheduleId], references: [id], onDelete: SetNull)
+  plot           Plot?              @relation(fields: [plotId], references: [id], onDelete: SetNull)
+  greenhouse     Greenhouse?        @relation(fields: [greenhouseId], references: [id], onDelete: SetNull)
+
+  @@index([farmId, triggeredAt])
+}
+
+model AiInsight {
+  id         String             @id @default(uuid())
+  farmId     String
+  type       RecommendationType
+  title      String
+  summary    String
+  confidence Float?
+  payloadJson String?
+  farm       Farm               @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  createdAt  DateTime           @default(now())
+
+  @@index([farmId, type, createdAt])
+}
+
+model FinancialTransaction {
+  id              String          @id @default(uuid())
+  farmId          String
+  type            TransactionType
+  category        String
+  description     String?
+  amount          Float
+  transactionDate DateTime
+  farm            Farm            @relation(fields: [farmId], references: [id], onDelete: Cascade)
+  createdAt       DateTime        @default(now())
+
+  @@index([farmId, type, transactionDate])
+}
+
+model MarketPrice {
+  id         String   @id @default(uuid())
+  farmId     String?
+  region     String?
+  commodity  String
+  unit       String
+  price      Float
+  source     String?
+  capturedAt DateTime
+  farm       Farm?    @relation(fields: [farmId], references: [id], onDelete: SetNull)
+
+  @@index([commodity, capturedAt])
+  @@index([farmId])
+}
+
+model Sale {
+  id           String          @id @default(uuid())
+  farmId       String
+  productType  SaleProductType
+  productName  String
+  quantity     Float
+  unit         String
+  pricePerUnit Float
+  totalRevenue Float
+  buyerName    String?
+  soldAt       DateTime
+  farm         Farm            @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@index([farmId, soldAt])
+}
+
+model AnalyticsSnapshot {
+  id         String   @id @default(uuid())
+  farmId     String
+  metricName String
+  metricValue Float
+  unit       String?
+  periodStart DateTime
+  periodEnd   DateTime
+  generatedAt DateTime @default(now())
+  farm        Farm      @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@index([farmId, metricName, generatedAt])
+}
+
+model Notification {
+  id        String               @id @default(uuid())
+  farmId    String
+  type      NotificationType
+  severity  NotificationSeverity
+  title     String
+  message   String
+  isRead    Boolean              @default(false)
+  createdAt DateTime             @default(now())
+  readAt    DateTime?
+  farm      Farm                 @relation(fields: [farmId], references: [id], onDelete: Cascade)
+
+  @@index([farmId, isRead, createdAt])
+}
